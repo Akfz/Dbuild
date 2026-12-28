@@ -1,0 +1,63 @@
+plugins {
+    id 'java-gradle-plugin'
+    id 'com.gradle.plugin-publish' version '2.1.1'
+}
+
+group = 'io.github.Akfz'
+version = project.version
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
+
+tasks.named('test') {
+    useJUnit()
+}
+
+tasks.withType(Javadoc).configureEach {
+    options.addStringOption('Xdoclint:none', '-quiet')
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('pluginUnderTestMetadata') {
+    pluginClasspath.from(sourceSets.test.output)
+}
+
+gradlePlugin {
+    website = 'https://github.com/Akfz/Dbuild'
+    vcsUrl  = 'https://github.com/Akfz/Dbuild'
+
+    plugins {
+        DbuildGradle {
+            id                  = 'io.github.Akfz.dbg'
+            implementationClass = 'v.akfz.dbg.DbuildGradlePlugin'
+            displayName         = 'Dbuild multiloader plugin'
+            description         = 'Single-project multiloader plugin for Fabric/Forge/NeoForge'
+            tags.set(['minecraft', 'multiloader', 'mods'])
+        }
+    }
+}
+//test
+/*
+publishing {
+    publications {
+        pluginMaven(MavenPublication) {
+            groupId = 'io.github.Akfz'
+            artifactId = 'dbg'
+            version = '1.1.0'
+        }
+    }
+    repositories {
+        mavenLocal()
+    }
+}
+ */
