@@ -1,4 +1,4 @@
-name: Publish Processor
+name: Publish
 
 on:
   workflow_dispatch:
@@ -16,7 +16,6 @@ jobs:
   publish:
     if: github.event.inputs.confirm == 'publish'
     runs-on: ubuntu-latest
-
     permissions:
       contents: write
 
@@ -44,24 +43,34 @@ jobs:
             VER=$(grep "^version=" gradle.properties | cut -d= -f2)
             echo "version=$VER" >> $GITHUB_OUTPUT
           fi
-          echo "Publishing version: ${{ steps.version.outputs.version }}"
 
       - name: Build processor shadow jar
         run: ./gradlew :processor:shadowJar
 
-      - name: Prepare maven branch
+      - name: Publish plugin to Gradle Plugin Portal
+        run: ./gradlew :plugin:publishPlugins
+        env:
+          GRADLE_PUBLISH_KEY: ${{ secrets.GRADLE_PUBLISH_KEY }}
+          GRADLE_PUBLISH_SECRET: ${{ secrets.GRADLE_PUBLISH_SECRET }}
+
+      - name: Prepare maven branch (only v/, no sources)
         run: |
           VER="${{ steps.version.outputs.version }}"
-          GROUP_PATH="v/akfz/DBuild/${VER}"
-
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
           git fetch origin maven || true
-          git checkout -B maven origin/maven || git checkout --orphan maven
+          if git rev-parse --verify origin/maven >/dev/null 2>&1; then
+            git checkout -B maven origin/maven
+          else
+            git checkout --orphan maven
+          fi
 
+          git ls-files | grep -v '^v/' | xargs -r git rm -f
+          git clean -fd
+
+          GROUP_PATH="v/akfz/DBuild/${VER}"
           mkdir -p "${GROUP_PATH}"
-
           cp processor/build/libs/processor-${VER}.jar "${GROUP_PATH}/DBuild-${VER}.jar"
 
           cat > "${GROUP_PATH}/DBuild-${VER}.pom" <<EOF
@@ -93,27 +102,29 @@ jobs:
           </project>
           EOF
 
-          cat > "v/akfz/DBuild/maven-metadata.xml" <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <metadata>
-            <groupId>v.akfz</groupId>
-            <artifactId>DBuild</artifactId>
-            <versioning>
-              <latest>${VER}</latest>
-              <release>${VER}</release>
-              <versions>
-                <version>${VER}</version>
-              </versions>
-              <lastUpdated>$(date +%Y%m%d%H%M%S)</lastUpdated>
-            </versioning>
-          </metadata>
-          EOF
+          VERSIONS=$(ls v/akfz/DBuild/ 2>/dev/null | grep -E '^[0-9]' | sort -V)
+          LATEST=$(echo "$VERSIONS" | tail -1)
+          {
+            echo '<?xml version="1.0" encoding="UTF-8"?>'
+            echo '<metadata>'
+            echo '  <groupId>v.akfz</groupId>'
+            echo '  <artifactId>DBuild</artifactId>'
+            echo '  <versioning>'
+            echo "    <latest>${LATEST}</latest>"
+            echo "    <release>${LATEST}</release>"
+            echo '    <versions>'
+            for v in $VERSIONS; do echo "      <version>${v}</version>"; done
+            echo '    </versions>'
+            echo "    <lastUpdated>$(date +%Y%m%d%H%M%S)</lastUpdated>"
+            echo '  </versioning>'
+            echo '</metadata>'
+          } > v/akfz/DBuild/maven-metadata.xml
 
-          echo "Files:"
+          echo "=== maven branch content ==="
           find v/ -type f
 
       - name: Push to maven branch
         run: |
           git add -A
-          git commit -m "publish: DBuild ${{ steps.version.outputs.version }}" || echo "Nothing to commit"
+          git commit -m "publish: DBuild ${{ steps.version.outputs.version }}" || echo "nothing to commit"
           git push origin maven
