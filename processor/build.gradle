@@ -28,8 +28,9 @@ shadowJar {
     relocate 'com.squareup.javapoet', 'v.akfz.db.generator.shadow.javapoet'
 }
 
-2tasks.named('jar') {
-    enabled = false
+tasks.named('jar') {
+    enabled = true
+    archiveClassifier.set('')
 }
 
 tasks.named('build') {
@@ -42,7 +43,7 @@ tasks.matching { it.name.startsWith('publish') || it.name.startsWith('sign') }.c
 
 mavenPublishing {
     coordinates('io.github.akfz', 'DBuild', project.version.toString())
-    publishToMavenCentral(true)
+    publishToMavenCentral(com.vanniktech.maven.publish.SonatypeHost.CENTRAL_PORTAL, true)
     signAllPublications()
 
     pom {
